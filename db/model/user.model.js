@@ -49,3 +49,16 @@ export function toPublicUser(user, { withEmail = false } = {}) {
   const publicUser = { id: String(user._id), username: user.username };
   return withEmail ? { ...publicUser, email: user.email } : publicUser;
 }
+
+/**
+ * Looks up the usernames for a list of user ids in one query.
+ * Only the username is read: emails never go into game responses.
+ * @param {ObjectId[]} ids
+ * @returns {Promise<Map<string, string>>} user id (as a string) -> username
+ */
+export async function findUsernames(ids) {
+  const found = await users
+    .find({ _id: { $in: ids } }, { projection: { username: 1 } })
+    .toArray();
+  return new Map(found.map((user) => [String(user._id), user.username]));
+}

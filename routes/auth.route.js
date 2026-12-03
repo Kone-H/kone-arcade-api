@@ -20,16 +20,27 @@ const SALT_ROUNDS = 10;
 /** One message for an unknown email and a wrong password, so it never reveals which emails exist. */
 const LOGIN_FAILED = 'Invalid email or password';
 
-// POST /api/auth/signup  { email, password } -> 201 { user }
-// Creates the account only. The SvelteKit register action logs in with a second call.
-auth.post('/signup', async function (c) {
-  const { email, password } = await readJson(c);
+/**
+ * Validation at the door for signup and login (DesignDoc 3.2):
+ * a basic email shape and a password of 8+ characters and at most 72 bytes, or 400.
+ * @param {Record<string, unknown>} body
+ * @returns {{ email: string, password: string }}
+ */
+function readCredentials(body) {
+  const { email, password } = body;
   if (!isEmail(email)) {
     throw new HTTPException(400, { message: 'Enter a valid email address' });
   }
   if (!isPassword(password)) {
     throw new HTTPException(400, { message: 'Password must be at least 8 characters (and at most 72 bytes)' });
   }
+  return { email, password };
+}
+
+// POST /api/auth/signup  { email, password } -> 201 { user }
+// Creates the account only. The SvelteKit register action logs in with a second call.
+auth.post('/signup', async function (c) {
+  const { email, password } = readCredentials(await readJson(c));
 
   const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
   const username = normalizeEmail(email).split('@')[0];
@@ -50,10 +61,7 @@ auth.post('/signup', async function (c) {
 
 // POST /api/auth/login  { email, password } -> 200 { user, sessionId }
 auth.post('/login', async function (c) {
-  const { email, password } = await readJson(c);
-  if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
-    throw new HTTPException(400, { message: 'Email and password are required' });
-  }
+  const { email, password } = readCredentials(await readJson(c));
 
   const user = await findUserByEmail(email);
   const matches = user ? await bcrypt.compare(password, user.passwordHash) : false;
